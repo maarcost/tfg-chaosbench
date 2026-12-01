@@ -1,0 +1,19 @@
+#Servicios que ejecuta el Docker Compose
+services:
+  api:
+    build:
+      context: .    #Fichero donde se contruye la imagen
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:8001:8000"     #Puerto del equipo: Puerto del contenedor
+    volumes:
+      - ./api:/app/api            #Comparte la carpeta para conservar el log en el equipo
+  
+  edge:
+    build:
+      context: .
+      dockerfile: edge/Dockerfile
+    environment:
+      URL_API: http://api:8000/eventos      #Direcion de la API dentro de la red de Compose
+    depends_on:
+      - api             #Primero arranca API y luego edge
