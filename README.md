@@ -42,52 +42,58 @@ deactivate
 ```
 
 ## Estado actual
-Primer prototipo permite ejecutar dos servicios con Docker Compose:
--Edge: genera eventos con un identificador UUID y una fecha de creación. Envía cada evento a la API y espera dos segundos entre intentos
--API: recibe y valida los eventos y los registra en `api/eventos.log`.
+Prototipo ejecuta la API y el servicio Edge mediante Docker Compose
 
-Aun no se implementaron la conservación y el reenvío de eventos pendientes ni inyección de fallos.
+-API valida y registra eventos recibidos en `api/eventos.log`, en formato JSONL.
+-El Edge genera eventos cada dos segundos y los guarda antes de enviarlos
+-Los eventos pendientes se conservan en `edge/pendientes.json` y se recuperan al reiniciar o recrear el contenedor
+-La generación y el envío se ejecutan en hilos separados
+-Cada evento retira los eventos pendientes unicamente al recibir HTTP 201
+-Se han probado el retardo, la pérdida parcial y el corte total del tráfico de salida del Edge, así como la recuperación posterior.
 
-## Arquitectura
-Edge --> POST /eventos --> API central --> eventos.log
+Los reintentos conservan el UUID original. La API registra cada recepción, por lo que pueden existir duplicados si se pierde información.
 
-Los dos servicios se comunican mediante Docker Compose. Dentro de esa red, el Edge utiliza la dirección `http://api:8000/eventos`.
+Todavía no se han implementado CLI, ni cálculo de métricas ni informes.
 
-## Requisitos 
--Docker Engine
--Docker Compose
+## Pruebas manuales de fallos de red
+El contenedor Edge incluye `tc` para aplicar los fallos, por la interfaz de red `eht0`
 
-## Arranque
-Desde la carpeta del proyecto
-```bash docker compose up --build ```
-Se construyen las imágenes y arranca ambos servicios. El edge empieza a enviar eventos automáticamente. 
+Arrancamos los servicios:
+```bash docker compose up --build```
 
+Desde otra terminal, aplicar uno de los siguientes fallos:
 
-## Comprobación de funcionamiento
-Documentación de la API disponible de en la dirección:
-http://127.0.0.1:8001/docs
+## Retardo 150 ms
+```bash compose exec edge tq qdisc replace dev eth0 root netem delay 150ms```
 
-Endpoints disponibles:
--GET /health: comprueba que la API está disponible
--POST /eventos: recibe y registra un evento, y devuelve HTTP 201 si se guarda correctamente.
+## Retardo 30 ms
+```bash compose exec edge tq qdisc replace dev eth0 root netem delay 30s```
 
-Observar eventos registrados en tiempo real, ejecutar en otra terminal:
-```bash tail -f api/eventos.log```
+Con el timeout de envío es de 5 segundos, este retardo provoca errores de espera y acumulación de pendientes
 
-Cada registro contiene:
--`id`: identificador del evento
--`generado_en`: fecha de creacion en el Edge
--`recibido_en`: fecha recepcion en la API
--`resultado`: resultado del registro
+## Pérdida parcial de paquetes
+```bash compose exec edge tq qdisc replace dev eth0 root netem loss 90%```
+
+El porcentaje afecta a los paquetes, no a los eventos. Algunos envíos pueden ccompletarse gracias a las retransmisiones de TCP
+
+## Corte total del tráfico de salida
+```bash compose exec edge tq qdisc replace dev eth0 root netem loss 100%```
 
 
-## Parada
-Pulsar Ctrl+C en la terminal de Docker Compose y después ejecutar:
-```bash docker compose down```
-Eliminando asi los contenedores y la red de Compose, pero se conserva `api/eventos.log`
+## Restaurar la red
+```bash compose exec edge tq qdisc rdel dev eth0 root```
 
-## Proximas tareas
--Conservar y reenviar eventos pendientes del Edge
--Introducir fallos de red controlados
--Automatizar escenarios de prueba
--Calcular métricas y generar informes
+Los fallos permanecen activos hasta retirarlos o eliminar el contenedor. Tras restaurar la red, el Edge reintenta los eventos pendientes
+
+Para consultar la cola:
+```cat edge/pendientes.json```
+
+
+## Próximas tareas
+-Automatizar las pruebas mediante CLI y escenarios YAML
+-Registrar las fases de cada ejecución con marcas temporales
+-Calcular disponibilidad, acumulación, recuperación y consistencia
+-Generar informes y comparar ejecuciones
+
+
+

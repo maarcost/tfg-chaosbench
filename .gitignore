@@ -6,3 +6,5 @@ __pycache__/
 .env
 results/
 api/eventos.log
+edge/pendientes.json
+edge/pendientes.tmp

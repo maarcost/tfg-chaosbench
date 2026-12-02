@@ -10,6 +10,9 @@ services:
       - ./api:/app/api            #Comparte la carpeta para conservar el log en el equipo
   
   edge:
+    # Permite aplicar fallos de red dentro del contenedor Edge.
+    cap_add:
+      - NET_ADMIN
     build:
       context: .
       dockerfile: edge/Dockerfile
@@ -17,3 +20,6 @@ services:
       URL_API: http://api:8000/eventos      #Direcion de la API dentro de la red de Compose
     depends_on:
       - api             #Primero arranca API y luego edge
+    volumes:
+      - ./edge:/app/edge
+    command: ["python", "-u", "/app/edge/main.py"]
